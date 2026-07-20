@@ -6,6 +6,7 @@ import { LoginAuthDto } from './dto/login-auth.dto';
 import { UsersService } from '../users/users.service';
 import { ManagerError } from './../common/errors/manager.error';
 import { OmitPassword } from '../common/types/users/omit-password.user';
+import * as bcrypt from 'bcryptjs';
 
 @Injectable()
 export class AuthService {
@@ -13,6 +14,10 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly usersService: UsersService,
   ) {}
+
+  async comparePassword(passwordPlain: string, passwordHash: string): Promise<boolean> {
+    return await bcrypt.compare(passwordPlain, passwordHash);
+  }
 
   register(createAuthDto: CreateAuthDto) {
     return 'This action adds a new auth';
@@ -25,7 +30,9 @@ export class AuthService {
     try {
       const user = await this.usersService.findOneByEmail(email);
 
-      if (user.password !== password) {
+      const comparedPasswords = await this.comparePassword(password, user.password)
+
+      if (!comparedPasswords) {
         throw new ManagerError({
           type: 'BAD_REQUEST',
           message: 'Credencials not valid!',

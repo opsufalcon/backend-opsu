@@ -7,6 +7,7 @@ import { Repository, UpdateResult } from 'typeorm';
 import { ApiAllResponse, ApiOneResponse } from '../common/interfaces/api-response.interface';
 import { ManagerError } from '../common/errors/manager.error';
 import { PaginationDto } from '../common/dtos/pagination/pagination.dto';
+import * as bcrypt from 'bcryptjs';
 
 @Injectable()
 export class UsersService {
@@ -15,17 +16,28 @@ export class UsersService {
     private readonly userRepository: Repository<UserEntity>,
   ) {}
 
+  async hashPassword(password: string): Promise<string> {
+    const saltRounds = 10;
+    return await bcrypt.hash(password, saltRounds);
+  }
+
   async create(
     createUserDto: CreateUserDto,
   ): Promise<ApiOneResponse<UserEntity>> {
     try {
-      const user = await this.userRepository.save(createUserDto);
+      const hashedPassword = await this.hashPassword(createUserDto.password)
+
+      const user = await this.userRepository.save({
+        ...createUserDto,
+        password: hashedPassword
+      });
       if (!user) {
         throw new ManagerError({
           type: 'CONFLICT',
           message: 'User not created!',
         });
       }
+
       return {
         status: {
           statusMsg: 'CREATED',
@@ -34,12 +46,8 @@ export class UsersService {
         },
         data: user,
       };
-    } catch (error: unknown) {
-      const typeError = error as { code?: unknown };
-      if (typeError?.code === '23505') {
-        throw new BadRequestException('Email not available!');
-      }
 
+    } catch (error) {
       if (error instanceof Error) {
         throw ManagerError.createSignatureError(error.message);
       }
@@ -123,9 +131,17 @@ export class UsersService {
     updateUserDto: UpdateUserDto,
   ): Promise<ApiOneResponse<UpdateResult>> {
     try {
+
+      const hashedPassword = await this.hashPassword(updateUserDto.password)
+
+      const updateUser = {
+        ...updateUserDto,
+        password: hashedPassword
+      }
+
       const user = await this.userRepository.update(
         { id, isActive: true },
-        updateUserDto,
+        updateUser
       );
       if (user.affected === 0) {
         throw new ManagerError({
